@@ -13,7 +13,7 @@
 <div class="table-card">
   {% if recent %}
   <table><thead><tr><th>RESUME</th><th>TARGET ROLE</th><th>MATCH SCORE</th><th>DATE</th></tr></thead><tbody>
-  {% for row in recent %}<tr><td><span class="file-icon">PDF</span><strong>{{ row.filename }}</strong></td><td>{{ row.role }}</td><td><span class="score-chip {{ 'high' if row.score >= 70 else 'mid' if row.score >= 45 else 'low' }}">{{ row.score }}%</span></td><td>{{ row.created_at }}</td></tr>{% endfor %}
+  {% for row in recent %}<tr><td><span class="file-icon">{{ row.filename.rsplit('.', 1)[1].upper()[:4] if '.' in row.filename else 'DOC' }}</span><strong>{{ row.filename }}</strong></td><td>{{ row.role }}</td><td><span class="score-chip {{ 'high' if row.score >= 70 else 'mid' if row.score >= 45 else 'low' }}">{{ row.score }}%</span></td><td>{{ row.created_at }}</td></tr>{% endfor %}
   </tbody></table>
   {% else %}<div class="empty-state"><div class="empty-icon">▤</div><strong>No analyses yet</strong><p>Upload your first resume to see your results here.</p><a class="btn primary small" href="{{ url_for('analyze') }}">Analyze resume</a></div>{% endif %}
 </div>

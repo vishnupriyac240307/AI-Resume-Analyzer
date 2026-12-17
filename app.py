@@ -1,8 +1,11 @@
+from contextlib import contextmanager
 from pathlib import Path
 from datetime import datetime
 import os
 import re
+import shutil
 import sqlite3
+import tempfile
 import uuid
 
 from flask import Flask, render_template, request, redirect, url_for, flash, send_file
@@ -10,8 +13,22 @@ from werkzeug.utils import secure_filename
 from analyzer import analyze_resume, extract_text
 
 BASE_DIR = Path(__file__).resolve().parent
-UPLOAD_DIR = BASE_DIR / "uploads"
-DB_PATH = BASE_DIR / "resume_analyzer.db"
+SEED_DB_PATH = BASE_DIR / "resume_analyzer.db"
+
+
+def _is_serverless_or_readonly():
+    return bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")) or not os.access(BASE_DIR, os.W_OK)
+
+
+def get_storage_paths():
+    """Return writable upload and database paths, using /tmp on read-only hosts like Vercel."""
+    if _is_serverless_or_readonly():
+        runtime_dir = Path(tempfile.gettempdir()) / "ai_resume_analyzer"
+        return runtime_dir / "uploads", runtime_dir / "resume_analyzer.db"
+    return BASE_DIR / "uploads", SEED_DB_PATH
+
+
+UPLOAD_DIR, DB_PATH = get_storage_paths()
 ALLOWED_EXTENSIONS = {"pdf", "docx", "txt"}
 MAX_CONTENT_LENGTH = 8 * 1024 * 1024
 
@@ -20,24 +37,46 @@ app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret-key-for-produc
 app.config["UPLOAD_FOLDER"] = str(UPLOAD_DIR)
 app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
 
+
+def ensure_storage():
+    """Create runtime directories and seed a writable SQLite copy when running in /tmp."""
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if DB_PATH != SEED_DB_PATH and SEED_DB_PATH.exists() and not DB_PATH.exists():
+        shutil.copyfile(SEED_DB_PATH, DB_PATH)
+
+
+@contextmanager
 def db():
+    if not DB_PATH.exists():
+        init_db()
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
 
 def init_db():
-    with db() as conn:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS analyses (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                filename TEXT NOT NULL,
-                role TEXT NOT NULL,
-                score REAL NOT NULL,
-                matched_skills TEXT NOT NULL,
-                missing_skills TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-        """)
+    ensure_storage()
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        with conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS analyses (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    filename TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    score REAL NOT NULL,
+                    matched_skills TEXT NOT NULL,
+                    missing_skills TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+            """)
+    finally:
+        conn.close()
 
 def allowed_file(filename):
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -70,11 +109,16 @@ def analyze():
             flash("Paste the job description so the match score has context.", "error")
             return redirect(url_for("analyze"))
 
-        safe_name = secure_filename(resume.filename)
+        original_name = Path(resume.filename).name
+        ext = Path(original_name).suffix.lower()
+        safe_name = secure_filename(original_name)
+        if not safe_name or Path(safe_name).suffix.lower() != ext:
+            safe_name = f"resume{ext}"
         stored_name = f"{uuid.uuid4().hex}_{safe_name}"
         path = UPLOAD_DIR / stored_name
-        resume.save(path)
         try:
+            UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+            resume.save(path)
             resume_text = extract_text(path)
             if len(resume_text.strip()) < 40:
                 raise ValueError("Not enough readable text was found. Try a text-based PDF or DOCX.")
