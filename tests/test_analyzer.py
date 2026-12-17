@@ -39,6 +39,31 @@ class AnalyzerTests(unittest.TestCase):
         self.assertLessEqual(score, 1.0)
         self.assertEqual(_fallback_similarity("", "Python"), 0.0)
 
+    def test_below_80_improvement_points_and_ideas(self):
+        resume = "Built dashboards with Python and SQL."
+        job = "Looking for Python, SQL, Tableau, Power BI, Machine Learning, and AWS experience."
+        result = analyze_resume(resume, job)
+        self.assertLess(result["score"], 80)
+        self.assertTrue(result["needs_improvement"])
+        self.assertGreaterEqual(len(result["improvement_points"]), 3)
+        self.assertGreaterEqual(len(result["improvement_ideas"]), 3)
+        for item in result["improvement_points"] + result["improvement_ideas"]:
+            self.assertIn("title", item)
+            self.assertIn("detail", item)
+            self.assertTrue(item["title"])
+            self.assertTrue(item["detail"])
+
+    def test_80_plus_skips_below_80_guide(self):
+        text = (
+            "Senior Data Analyst experienced with Python, SQL, Pandas, Power BI, and Machine Learning. "
+            "Built analytics pipelines and executive dashboards in 2025 improving reporting speed by 40%."
+        )
+        result = analyze_resume(text, text)
+        self.assertGreaterEqual(result["score"], 80)
+        self.assertFalse(result["needs_improvement"])
+        self.assertEqual(result["improvement_points"], [])
+        self.assertEqual(result["improvement_ideas"], [])
+
 
 class AppTests(unittest.TestCase):
     def test_vercel_storage_paths(self):
@@ -79,6 +104,9 @@ class AppTests(unittest.TestCase):
                 self.assertEqual(resp.status_code, 200)
                 self.assertIn(b"Your resume insights", resp.data)
                 self.assertIn(b"test_resume.txt", resp.data)
+                self.assertIn(b"Ways to improve your resume", resp.data)
+                self.assertIn(b"Key points to address", resp.data)
+                self.assertIn(b"Ideas to boost your score", resp.data)
                 self.assertEqual(list(web_app.UPLOAD_DIR.iterdir()), [])
 
                 # Unicode filename keeps its extension so extraction succeeds.

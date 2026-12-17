@@ -17,6 +17,38 @@
 <div class="panel suggestions-panel"><div class="panel-heading"><div><h3>Recommended improvements</h3><p>Use these as prompts for an honest, evidence-based resume update.</p></div><span class="recommend-icon">✧</span></div>
   {% for suggestion in result.suggestions %}<div class="suggestion"><span>{{ loop.index }}</span><p>{{ suggestion }}</p></div>{% endfor %}
 </div>
+{% if result.needs_improvement %}
+<div class="panel improvement-panel">
+  <div class="panel-heading">
+    <div><h3>Ways to improve your resume</h3><p>Your score is below 80%. Focus on these key points and practical ideas to strengthen your match.</p></div>
+    <span class="improvement-badge">Target: 80%+</span>
+  </div>
+  <div class="improvement-grid">
+    <div class="improvement-col">
+      <h4 class="subsection-heading">Key points to address</h4>
+      <div class="improvement-list">
+        {% for point in result.improvement_points %}
+        <div class="improvement-item">
+          <span class="point-num">{{ loop.index }}</span>
+          <div><strong>{{ point.title }}</strong><p>{{ point.detail }}</p></div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="improvement-col">
+      <h4 class="subsection-heading">Ideas to boost your score</h4>
+      <div class="improvement-list">
+        {% for idea in result.improvement_ideas %}
+        <div class="idea-card">
+          <span class="idea-icon">✦</span>
+          <div><strong>{{ idea.title }}</strong><p>{{ idea.detail }}</p></div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 <div class="result-actions"><a class="btn primary" href="{{ url_for('analyze') }}">Analyze another resume →</a><a class="btn secondary" href="{{ url_for('history') }}">View analysis history</a></div>
 <p class="disclaimer bottom-disclaimer">Important: The score is a heuristic estimate based on TF-IDF text similarity and detected skills. It is not a validated hiring model, does not assess candidate quality, and may miss synonyms or skills outside its built-in vocabulary. Never add skills you do not have.</p>
 {% endblock %}
