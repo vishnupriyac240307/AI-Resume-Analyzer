@@ -125,10 +125,32 @@ class AppTests(unittest.TestCase):
                 history_resp = client.get("/history")
                 self.assertEqual(history_resp.status_code, 200)
                 self.assertIn(b"TXT", history_resp.data)
+                self.assertIn(b"Delete", history_resp.data)
+                self.assertIn(b"Clear all", history_resp.data)
 
                 export_resp = client.get("/history/export")
                 self.assertEqual(export_resp.status_code, 200)
                 self.assertIn("text/csv", export_resp.content_type)
+
+                # Delete one entry by ID and verify it is removed while the others remain.
+                with web_app.db() as conn:
+                    row = conn.execute(
+                        "SELECT id FROM analyses WHERE filename = ?", ("test_resume.txt",)
+                    ).fetchone()
+                delete_resp = client.post(f"/history/{row['id']}/delete", follow_redirects=True)
+                self.assertEqual(delete_resp.status_code, 200)
+                self.assertIn(b"Analysis entry deleted.", delete_resp.data)
+                self.assertNotIn(b"test_resume.txt", delete_resp.data)
+                self.assertIn(b"resume.txt", delete_resp.data)
+
+                missing_delete = client.post("/history/999/delete", follow_redirects=True)
+                self.assertEqual(missing_delete.status_code, 200)
+                self.assertIn(b"Analysis entry was not found.", missing_delete.data)
+
+                clear_resp = client.post("/history/clear", follow_redirects=True)
+                self.assertEqual(clear_resp.status_code, 200)
+                self.assertIn(b"Analysis history cleared.", clear_resp.data)
+                self.assertIn(b"Your history is empty", clear_resp.data)
             finally:
                 web_app.UPLOAD_DIR = orig_upload
                 web_app.DB_PATH = orig_db

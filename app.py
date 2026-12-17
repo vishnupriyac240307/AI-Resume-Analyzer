@@ -153,6 +153,23 @@ def history():
         rows = conn.execute("SELECT * FROM analyses ORDER BY id DESC").fetchall()
     return render_template("history.html", rows=rows)
 
+@app.route("/history/<int:analysis_id>/delete", methods=["POST"])
+def delete_history(analysis_id):
+    with db() as conn:
+        cur = conn.execute("DELETE FROM analyses WHERE id = ?", (analysis_id,))
+    if cur.rowcount:
+        flash("Analysis entry deleted.", "success")
+    else:
+        flash("Analysis entry was not found.", "error")
+    return redirect(url_for("history"))
+
+@app.route("/history/clear", methods=["POST"])
+def clear_history():
+    with db() as conn:
+        conn.execute("DELETE FROM analyses")
+    flash("Analysis history cleared.", "success")
+    return redirect(url_for("history"))
+
 @app.route("/history/export")
 def export_history():
     import csv
